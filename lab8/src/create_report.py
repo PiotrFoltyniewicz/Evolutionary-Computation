@@ -27,9 +27,9 @@ from visualize_experiments import read_nodes, read_results
 INSTANCES = ("TSPA", "TSPB")
 METHOD = "Greedy Edges Random"
 COMPARISONS = {
-    "average": "Average similarity",
-    "best_local": "Similarity to the best of 1000",
-    "best_method": "Similarity to ILS (lab 6)",
+    "average": "Average over other optima",
+    "best_local": "Best of 1000 local optima",
+    "best_method": "ILS (lab 6)",
 }
 MEASURES = {"edges": "Common edges", "nodes": "Common selected nodes"}
 TITLE = "Lab 8 - Global convexity"
@@ -37,32 +37,44 @@ AUTHORS = "Authors - Piotr Foltyniewicz 160295, Jakub Adamski 160291"
 DESCRIPTION = (
     "Select 100 distinct nodes from 200 and arrange them in a closed cycle. Minimize selected-node "
     "costs plus rounded Euclidean edge lengths, including the closing edge.",
-    "For each instance, generate 1000 random solutions and apply greedy local search from lab 3. "
-    "The neighborhood consists of selected-node replacements and edge exchanges (2-opt). "
-    "Apply the first improving move in random order until no improving move remains.",
+    "For each instance, use greedy local search from lab 3 to generate 1000 local optima from random cycles.",
 )
 PSEUDOCODE = """for each instance:
-    optima = 1000 runs of GREEDY_LS(RANDOM_SOLUTION())
+    for run = 1 to 1000:
+        S = cycle from the first 100 nodes of a random permutation
+        repeat:
+            moves = all selected-node replacements and 2-opt moves of S
+            move = first move in random order with objective delta < 0
+            if no such move exists: break
+            S = apply move to S
+        save S and its objective F(S)
     best = first optimum with the lowest objective
     ils = best ILS cycle from lab 6
-    for each optimum S in optima:
-        for each measure in [common edges, common selected nodes]:
-            average = sum(COMMON(S, T) for the other 999 runs) / 999
-            save (F(S), average) for the average similarity chart
+    for each feature type in [edges, selected nodes]:
+        start an empty point list for the average, best and ils
+        count[f] = number of sampled cycles containing feature f
+        for each sampled cycle S:
+            average = sum(count[f] - 1 for f in FEATURES(S)) / 999
+            add (F(S), average) to the points for the average
             for each reference in [best, ils]:
-                if S and reference have different edge sets:
-                    save (F(S), COMMON(S, reference)) for its chart
-    calculate Pearson's r for the points in each chart"""
-SIMILARITY_NOTE = (
-    "Edges are undirected and include the closing edge. The average compares each run with the "
-    "other 999 runs. For a single reference, any occurrence of its cycle is excluded from both "
-    "charts. Reversing or rotating the cycle leaves its edge set unchanged."
+                if EDGE_SET(S) differs from EDGE_SET(reference):
+                    overlap = size of (FEATURES(S) intersect FEATURES(reference))
+                    add (F(S), overlap) to the points for that reference
+        for each of the three sets of points (x, y):
+            dx = x - mean(x), dy = y - mean(y)
+            r = sum(dx * dy) / sqrt(sum(dx^2) * sum(dy^2))
+            plot the points (x, y) and report Pearson r"""
+CORRELATION_NOTE = (
+    "The features are selected nodes or undirected edges, including the closing edge. Subtracting one "
+    "from each feature count excludes the current run from the average. Matching edge sets identify "
+    "the reference cycle even after rotation or reversal. Each chart gives the Pearson correlation "
+    "coefficient r between objective value and overlap."
 )
 SOURCES = (
     ("Experiment runner", "../src/lab8_experiment.cpp"),
     ("Greedy local search", "../../lab3/src/local_search_methods.cpp"),
     ("ILS reference cycles", "../../lab6/out/generated/best_solutions.csv"),
-    ("Similarity calculations and report generator", "../src/create_report.py"),
+    ("Pearson correlation and report generator", "../src/create_report.py"),
 )
 
 
@@ -113,7 +125,7 @@ def plot_chart(chart, objectives, similarities, limits):
     figure, axis = plt.subplots(figsize=(4.4, 3.5), layout="constrained")
     axis.scatter(objectives, similarities, s=11, alpha=0.45, color="#245d83", linewidths=0)
     axis.set_title(f"{chart.instance} - {COMPARISONS[chart.comparison]}\n"
-                   f"r = {chart.coefficient:.3f}, n = {chart.points}", fontsize=11)
+                   f"Pearson r = {chart.coefficient:.3f}, n = {chart.points}", fontsize=11)
     axis.set_xlabel("Objective function value", fontsize=10)
     ylabel = MEASURES[chart.measure]
     if chart.comparison == "average":
@@ -163,7 +175,7 @@ def result_tables(charts, best_values, references):
     objectives = [["Reference", *INSTANCES],
                   ["Best of 1000 local optima", *(best_values[i] for i in INSTANCES)],
                   ["ILS (lab 6)", *(references[i][1] for i in INSTANCES)]]
-    correlations = [["Comparison", "Measure", *INSTANCES]]
+    correlations = [["Comparison", "Measure", *(f"{instance} (r)" for instance in INSTANCES)]]
     for comparison, label in COMPARISONS.items():
         for measure, name in MEASURES.items():
             correlations.append([label, name, *(f"{charts[i, comparison, measure].coefficient:.3f}"
@@ -175,9 +187,9 @@ def conclusions(charts):
     magnitudes = {key: abs(chart.coefficient) for key, chart in charts.items()}
     paragraphs = []
     if all(magnitudes[i, "average", "edges"] > magnitudes[i, "average", "nodes"] for i in INSTANCES):
-        paragraphs.append("For average similarity, common edges are more strongly associated with a low "
-                          "objective value than common nodes on both instances. Better optima tend to use "
-                          "the connections that recur across the sample.")
+        paragraphs.append("When overlap is averaged over the other optima, common edges are more strongly "
+                          "associated with a low objective value than common nodes on both instances. "
+                          "Better optima tend to use the connections that recur across the sample.")
 
     reference_findings = []
     if all(magnitudes[i, comparison, "nodes"] > magnitudes[i, comparison, "edges"]
@@ -197,7 +209,7 @@ def conclusions(charts):
                  if negative == len(charts)
                  else f"{negative} of the {len(charts)} correlations are negative.")
     paragraphs.append(direction + " The spread in the plots shows that solutions with similar overlap can "
-                      "still differ substantially in cost. Similarity indicates promising parts of the "
+                      "still differ substantially in cost. Overlap indicates promising parts of the "
                       "search space, with the objective needed to rank individual cycles.")
     return paragraphs
 
@@ -209,7 +221,7 @@ def markdown_table(rows):
 
 def write_markdown(charts, objectives, correlations, conclusion_paragraphs):
     sections = [f"# {TITLE}", AUTHORS, "## Problem description", *DESCRIPTION, "## Pseudocode",
-                SIMILARITY_NOTE, f"```text\n{PSEUDOCODE}\n```", "## Results",
+                CORRELATION_NOTE, f"```text\n{PSEUDOCODE}\n```", "## Results",
                 "### Objective function values", markdown_table(objectives),
                 "### Pearson correlation coefficients", markdown_table(correlations), "## Visualizations"]
     for instance in INSTANCES:
@@ -261,7 +273,7 @@ def write_pdf(charts, objectives, correlations, conclusion_paragraphs):
 
     story = [paragraph(TITLE, "Title"), paragraph(AUTHORS), paragraph("Problem description", "Heading1"),
              *(paragraph(text) for text in DESCRIPTION), paragraph("Pseudocode", "Heading1"),
-             paragraph(SIMILARITY_NOTE), Preformatted(PSEUDOCODE, styles["Code"]),
+             paragraph(CORRELATION_NOTE), Preformatted(PSEUDOCODE, styles["Code"]),
              paragraph("Results", "Heading1"), paragraph("Objective function values", "Heading2"),
              table(objectives, [327, 86, 86]), paragraph("Pearson correlation coefficients", "Heading2"),
              table(correlations, [185, 142, 86, 86])]
