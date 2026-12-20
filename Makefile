@@ -72,3 +72,11 @@ visualize-lab8: report-lab8
 
 report-lab8:
 	$(PYTHON) lab8/src/create_report.py
+
+# Lab 9 uses the same repair, random starts and local search as lab 7.
+lab9/out/main: lab2/src/lab2_methods.cpp lab2/src/lab2_methods.hpp lab5/src/move_list_search.cpp lab5/src/move_list_search.hpp lab6/src/metaheuristics.cpp lab6/src/metaheuristics.hpp
+lab9/out/main: CPPFLAGS += -Ilab2/src -Ilab5/src -Ilab6/src
+
+.PHONY: report-lab9
+report-lab9:
+	$(PYTHON) lab9/src/create_report.py
