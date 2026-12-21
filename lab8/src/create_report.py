@@ -39,36 +39,47 @@ DESCRIPTION = (
     "costs plus rounded Euclidean edge lengths, including the closing edge.",
     "For each instance, use greedy local search from lab 3 to generate 1000 local optima from random cycles.",
 )
-PSEUDOCODE = """for each instance:
-    for run = 1 to 1000:
-        S = cycle from the first 100 nodes of a random permutation
+PSEUDOCODE = (
+    (
+        "Finding local optima",
+        "A node replacement swaps a selected node for an unselected one. A 2-opt move changes two "
+        "edges in the cycle and keeps the same selected nodes.",
+        """for each instance:
+    repeat 1000 times:
+        shuffle all 200 nodes and make a cycle from the first 100
         repeat:
-            moves = all selected-node replacements and 2-opt moves of S
-            move = first move in random order with objective delta < 0
-            if no such move exists: break
-            S = apply move to S
-        save S and its objective F(S)
-    best = first optimum with the lowest objective
-    ils = best ILS cycle from lab 6
-    for each feature type in [edges, selected nodes]:
-        start an empty point list for the average, best and ils
-        count[f] = number of sampled cycles containing feature f
-        for each sampled cycle S:
-            average = sum(count[f] - 1 for f in FEATURES(S)) / 999
-            add (F(S), average) to the points for the average
-            for each reference in [best, ils]:
-                if EDGE_SET(S) differs from EDGE_SET(reference):
-                    overlap = size of (FEATURES(S) intersect FEATURES(reference))
-                    add (F(S), overlap) to the points for that reference
-        for each of the three sets of points (x, y):
-            dx = x - mean(x), dy = y - mean(y)
-            r = sum(dx * dy) / sqrt(sum(dx^2) * sum(dy^2))
-            plot the points (x, y) and report Pearson r"""
-CORRELATION_NOTE = (
-    "The features are selected nodes or undirected edges, including the closing edge. Subtracting one "
-    "from each feature count excludes the current run from the average. Matching edge sets identify "
-    "the reference cycle even after rotation or reversal. Each chart gives the Pearson correlation "
-    "coefficient r between objective value and overlap."
+            check node replacements and 2-opt moves in random order
+            if a move lowers the cost:
+                apply the first move that lowers it
+            else:
+                save the cycle and its cost, then finish this run""",
+    ),
+    (
+        "Preparing the chart points",
+        "Best greedy is the best of the 1000 saved cycles. If several saved cycles tie for best, "
+        "take the first. ILS is the best cycle from iterated local search in lab 6. Count edges in "
+        "either direction, including the closing edge. Subtract one from each count for the average "
+        "to leave out the cycle being plotted.",
+        """for each instance, do this once for edges and once for selected nodes:
+    count how many saved cycles contain each edge or node
+    for each saved cycle:
+        sum the counts of its edges or nodes, subtracting one from each
+        divide the sum by 999 to get the average count
+        plot (cost, average count) on the chart for the average
+        for each of [best greedy, ILS]:
+            if the two cycles differ in at least one edge:
+                count how many edges or nodes they share
+                plot (cost, common count) on the chart for that comparison""",
+    ),
+    (
+        "Calculating Pearson r",
+        "On each chart, x is the cycle cost and y is the common count or its average. Calculate the "
+        "means and sums over all points on that chart.",
+        """for each chart:
+    r = sum((x - mean(x)) * (y - mean(y)))
+        / sqrt(sum((x - mean(x))^2) * sum((y - mean(y))^2))
+    show r above the chart""",
+    ),
 )
 SOURCES = (
     ("Experiment runner", "../src/lab8_experiment.cpp"),
@@ -125,7 +136,7 @@ def plot_chart(chart, objectives, similarities, limits):
     figure, axis = plt.subplots(figsize=(4.4, 3.5), layout="constrained")
     axis.scatter(objectives, similarities, s=11, alpha=0.45, color="#245d83", linewidths=0)
     axis.set_title(f"{chart.instance} - {COMPARISONS[chart.comparison]}\n"
-                   f"Pearson r = {chart.coefficient:.3f}, n = {chart.points}", fontsize=11)
+                   f"Pearson r = {chart.coefficient:.3f}", fontsize=11)
     axis.set_xlabel("Objective function value", fontsize=10)
     ylabel = MEASURES[chart.measure]
     if chart.comparison == "average":
@@ -220,10 +231,11 @@ def markdown_table(rows):
 
 
 def write_markdown(charts, objectives, correlations, conclusion_paragraphs):
-    sections = [f"# {TITLE}", AUTHORS, "## Problem description", *DESCRIPTION, "## Pseudocode",
-                CORRELATION_NOTE, f"```text\n{PSEUDOCODE}\n```", "## Results",
-                "### Objective function values", markdown_table(objectives),
-                "### Pearson correlation coefficients", markdown_table(correlations), "## Visualizations"]
+    sections = [f"# {TITLE}", AUTHORS, "## Problem description", *DESCRIPTION, "## Pseudocode"]
+    for heading, explanation, code in PSEUDOCODE:
+        sections.extend([f"### {heading}", explanation, f"```text\n{code}\n```"])
+    sections.extend(["## Results", "### Objective function values", markdown_table(objectives),
+                     "### Pearson correlation coefficients", markdown_table(correlations), "## Visualizations"])
     for instance in INSTANCES:
         sections.append(f"### {instance}")
         for comparison, label in COMPARISONS.items():
@@ -272,11 +284,12 @@ def write_pdf(charts, objectives, correlations, conclusion_paragraphs):
         canvas.drawRightString(A4[0] - 42, 22, str(doc.page))
 
     story = [paragraph(TITLE, "Title"), paragraph(AUTHORS), paragraph("Problem description", "Heading1"),
-             *(paragraph(text) for text in DESCRIPTION), paragraph("Pseudocode", "Heading1"),
-             paragraph(CORRELATION_NOTE), Preformatted(PSEUDOCODE, styles["Code"]),
-             paragraph("Results", "Heading1"), paragraph("Objective function values", "Heading2"),
-             table(objectives, [327, 86, 86]), paragraph("Pearson correlation coefficients", "Heading2"),
-             table(correlations, [185, 142, 86, 86])]
+             *(paragraph(text) for text in DESCRIPTION), paragraph("Pseudocode", "Heading1")]
+    for heading, explanation, code in PSEUDOCODE:
+        story.extend([paragraph(heading, "Heading2"), paragraph(explanation), Preformatted(code, styles["Code"])])
+    story.extend([PageBreak(), paragraph("Results", "Heading1"), paragraph("Objective function values", "Heading2"),
+                  table(objectives, [327, 86, 86]), paragraph("Pearson correlation coefficients", "Heading2"),
+                  table(correlations, [185, 142, 86, 86])])
     for instance in INSTANCES:
         story.extend([PageBreak(), paragraph(f"Visualizations - {instance}", "Heading1")])
         images = [[Image(str(GENERATED / charts[instance, comparison, measure].filename),

@@ -10,34 +10,48 @@ For each instance, use greedy local search from lab 3 to generate 1000 local opt
 
 ## Pseudocode
 
-The features are selected nodes or undirected edges, including the closing edge. Subtracting one from each feature count excludes the current run from the average. Matching edge sets identify the reference cycle even after rotation or reversal. Each chart gives the Pearson correlation coefficient r between objective value and overlap.
+### Finding local optima
+
+A node replacement swaps a selected node for an unselected one. A 2-opt move changes two edges in the cycle and keeps the same selected nodes.
 
 ```text
 for each instance:
-    for run = 1 to 1000:
-        S = cycle from the first 100 nodes of a random permutation
+    repeat 1000 times:
+        shuffle all 200 nodes and make a cycle from the first 100
         repeat:
-            moves = all selected-node replacements and 2-opt moves of S
-            move = first move in random order with objective delta < 0
-            if no such move exists: break
-            S = apply move to S
-        save S and its objective F(S)
-    best = first optimum with the lowest objective
-    ils = best ILS cycle from lab 6
-    for each feature type in [edges, selected nodes]:
-        start an empty point list for the average, best and ils
-        count[f] = number of sampled cycles containing feature f
-        for each sampled cycle S:
-            average = sum(count[f] - 1 for f in FEATURES(S)) / 999
-            add (F(S), average) to the points for the average
-            for each reference in [best, ils]:
-                if EDGE_SET(S) differs from EDGE_SET(reference):
-                    overlap = size of (FEATURES(S) intersect FEATURES(reference))
-                    add (F(S), overlap) to the points for that reference
-        for each of the three sets of points (x, y):
-            dx = x - mean(x), dy = y - mean(y)
-            r = sum(dx * dy) / sqrt(sum(dx^2) * sum(dy^2))
-            plot the points (x, y) and report Pearson r
+            check node replacements and 2-opt moves in random order
+            if a move lowers the cost:
+                apply the first move that lowers it
+            else:
+                save the cycle and its cost, then finish this run
+```
+
+### Preparing the chart points
+
+Best greedy is the best of the 1000 saved cycles. If several saved cycles tie for best, take the first. ILS is the best cycle from iterated local search in lab 6. Count edges in either direction, including the closing edge. Subtract one from each count for the average to leave out the cycle being plotted.
+
+```text
+for each instance, do this once for edges and once for selected nodes:
+    count how many saved cycles contain each edge or node
+    for each saved cycle:
+        sum the counts of its edges or nodes, subtracting one from each
+        divide the sum by 999 to get the average count
+        plot (cost, average count) on the chart for the average
+        for each of [best greedy, ILS]:
+            if the two cycles differ in at least one edge:
+                count how many edges or nodes they share
+                plot (cost, common count) on the chart for that comparison
+```
+
+### Calculating Pearson r
+
+On each chart, x is the cycle cost and y is the common count or its average. Calculate the means and sums over all points on that chart.
+
+```text
+for each chart:
+    r = sum((x - mean(x)) * (y - mean(y)))
+        / sqrt(sum((x - mean(x))^2) * sum((y - mean(y))^2))
+    show r above the chart
 ```
 
 ## Results
